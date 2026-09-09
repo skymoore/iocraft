@@ -106,6 +106,11 @@ pub struct TextInputProps {
     /// Multiline paste preserves the original text.
     pub multiline: bool,
 
+    /// In `multiline` mode, Enter inserts a newline only while all of these
+    /// modifiers are held (e.g. `KeyModifiers::SHIFT`); a plain Enter is then
+    /// left for the parent to handle (submit). Default: none, i.e. any Enter.
+    pub newline_modifiers: KeyModifiers,
+
     /// If true (requires `multiline`), the input auto-grows its height to
     /// fit wrapped content instead of filling the container.
     pub auto_grow: bool,
@@ -378,6 +383,7 @@ impl Component for TextBufferView {
 #[component]
 pub fn TextInput(mut hooks: Hooks, props: &mut TextInputProps) -> impl Into<AnyElement<'static>> {
     let multiline = props.multiline;
+    let newline_modifiers = props.newline_modifiers;
     let auto_grow = props.auto_grow && multiline;
     let has_focus = props.has_focus;
     let wrap = if multiline {
@@ -545,7 +551,7 @@ pub fn TextInput(mut hooks: Hooks, props: &mut TextInputProps) -> impl Into<AnyE
                             on_change(value.clone());
                             new_cursor_offset_hint.set(NewCursorOffsetHint::Deletion);
                         }
-                        KeyCode::Enter if multiline => {
+                        KeyCode::Enter if multiline && modifiers.contains(newline_modifiers) => {
                             value.insert(temp_cursor_offset, '\n');
                             temp_cursor_offset += 1;
                             on_change(value.clone());
