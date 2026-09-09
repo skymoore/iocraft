@@ -134,7 +134,7 @@ pub enum ModifierKeyCode {
 
 bitflags! {
     /// Represents key modifiers (shift, control, alt, etc.).
-    #[derive(Debug, PartialOrd, PartialEq, Eq, Clone, Copy, Hash)]
+    #[derive(Debug, Default, PartialOrd, PartialEq, Eq, Clone, Copy, Hash)]
     pub struct KeyModifiers: u8 {
         /// The shift key.
         const SHIFT = 0b0000_0001;
