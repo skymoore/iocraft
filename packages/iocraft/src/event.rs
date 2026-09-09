@@ -138,7 +138,7 @@ pub enum ModifierKeyCode {
 
 bitflags! {
     /// Represents key modifiers (shift, control, alt, etc.).
-    #[derive(Debug, PartialOrd, PartialEq, Eq, Clone, Copy, Hash)]
+    #[derive(Debug, Default, PartialOrd, PartialEq, Eq, Clone, Copy, Hash)]
     #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize), serde(transparent))]
     pub struct KeyModifiers: u8 {
         /// The shift key.
