@@ -719,6 +719,7 @@ impl TerminalBackend for CrosstermBackend<'_> {
                     Ok(Event::Resize(width, height)) => {
                         Some(Ok(TerminalEvent::Resize(width, height)))
                     }
+                    Ok(Event::Paste(text)) => Some(Ok(TerminalEvent::Paste(text))),
                     // Ignore crossterm events that iocraft does not expose.
                     Ok(_) => None,
                     Err(error) => Some(Err(error)),

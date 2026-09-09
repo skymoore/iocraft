@@ -168,7 +168,9 @@ impl Hook for UseTerminalEventsImpl {
                             }
                         }
                     }
-                    TerminalEvent::Key(_) | TerminalEvent::Resize(..) => {
+                    TerminalEvent::Key(_)
+                    | TerminalEvent::Resize(..)
+                    | TerminalEvent::Paste(_) => {
                         if let Some(f) = &mut self.f {
                             f(event);
                         }

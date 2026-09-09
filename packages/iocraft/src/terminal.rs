@@ -84,6 +84,10 @@ pub enum TerminalEvent {
     FullscreenMouse(FullscreenMouseEvent),
     /// A resize event, fired when the terminal is resized.
     Resize(u16, u16),
+    /// Text pasted into the terminal. Only fired while bracketed paste mode
+    /// is on (`crossterm::event::EnableBracketedPaste`); otherwise a paste
+    /// arrives as a burst of `Key` events.
+    Paste(String),
 }
 
 struct TerminalEventsInner {
