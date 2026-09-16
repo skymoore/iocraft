@@ -118,6 +118,10 @@ pub struct TextInputProps {
     /// The color to make the cursor. Defaults to gray.
     pub cursor_color: Option<Color>,
 
+    /// When set, every character except newlines is drawn as this character (password fields).
+    /// The value and cursor offsets are unaffected.
+    pub mask: Option<char>,
+
     /// An optional handle which can be used for imperative control of the input.
     pub handle: Option<Ref<TextInputHandle>>,
 }
@@ -425,6 +429,17 @@ pub fn TextInput(mut hooks: Hooks, props: &mut TextInputProps) -> impl Into<AnyE
         (&props.value, max_text_width),
     );
 
+    // With a mask, the drawn text (and the cursor position within it) come from a second buffer
+    // holding the masked value; keyboard handling keeps using `buffer` over the real value.
+    let masked = hooks.use_memo(
+        {
+            let text = props.mask.map(|m| mask_text(&props.value, m));
+            move || text.map(|t| Arc::new(TextBuffer::new(t, max_text_width as _)))
+        },
+        (&props.value, max_text_width, props.mask),
+    );
+    let display = masked.unwrap_or_else(|| buffer.clone());
+
     // Update the cursor position if the value has changed.
     if props.value.as_str() != prev_value.read().as_str() {
         let new_cursor_offset = new_cursor_offset(
@@ -450,7 +465,11 @@ pub fn TextInput(mut hooks: Hooks, props: &mut TextInputProps) -> impl Into<AnyE
         requested_cursor_offset.set(None);
     }
 
-    let (cursor_row, mut cursor_col) = buffer.row_column_for_offset(cursor_offset.get());
+    let display_offset = match props.mask {
+        Some(m) => masked_offset(&props.value, cursor_offset.get(), m),
+        None => cursor_offset.get(),
+    };
+    let (cursor_row, mut cursor_col) = display.row_column_for_offset(display_offset);
 
     // If we're wrapping, don't let the cursor go past the visible area. No non-whitespace
     // characters will extend that far.
@@ -476,7 +495,7 @@ pub fn TextInput(mut hooks: Hooks, props: &mut TextInputProps) -> impl Into<AnyE
         }
 
         // Scroll back when the content shrinks so it isn't cut off.
-        let content_width = props.value.width() as u16;
+        let content_width = display.text.width() as u16;
         let max_scroll_offset_col = (content_width + 1).saturating_sub(width);
         if scroll_offset_col.get() > max_scroll_offset_col {
             scroll_offset_col.set(max_scroll_offset_col);
@@ -627,7 +646,7 @@ pub fn TextInput(mut hooks: Hooks, props: &mut TextInputProps) -> impl Into<AnyE
                 })
                 TextBufferView(
                     auto_grow,
-                    buffer,
+                    buffer: display,
                     color: props.color,
                     weight: props.weight,
                     underline: props.decoration == TextDecoration::Underline,
@@ -687,6 +706,22 @@ fn is_altgr_char(code: KeyCode, modifiers: KeyModifiers) -> bool {
         && matches!(code, KeyCode::Char(c) if !c.is_control() && !c.is_ascii_alphanumeric())
 }
 
+/// Replaces every character except `\n` in `value` with `mask`.
+fn mask_text(value: &str, mask: char) -> String {
+    value
+        .chars()
+        .map(|c| if c == '\n' { c } else { mask })
+        .collect()
+}
+
+/// Maps a byte offset into `value` to the corresponding byte offset into `mask_text(value, mask)`.
+fn masked_offset(value: &str, offset: usize, mask: char) -> usize {
+    value[..offset]
+        .chars()
+        .map(|c| if c == '\n' { 1 } else { mask.len_utf8() })
+        .sum()
+}
+
 fn new_cursor_offset(
     prev_value: &str,
     cursor_offset: usize,
@@ -734,6 +769,7 @@ mod tests {
     #[derive(Default, Props)]
     struct MyComponentProps {
         initial_value: String,
+        mask: Option<char>,
     }
 
     #[component]
@@ -751,6 +787,7 @@ mod tests {
                     has_focus: true,
                     value: value.to_string(),
                     on_change: move |new_value| value.set(new_value),
+                    mask: props.mask,
                 )
             }
         }
@@ -775,6 +812,38 @@ mod tests {
                 )
             }
         }
+    }
+
+    #[apply(test!)]
+    async fn test_text_input_mask() {
+        let actual = element! {
+            MyComponent(initial_value: "foo", mask: Some('•'))
+        }
+        .mock_terminal_render_loop(MockTerminalConfig::with_events(futures::stream::iter(
+            vec![
+                TerminalEvent::Key(KeyEvent::new(KeyEventKind::Press, KeyCode::Char('!'))),
+                TerminalEvent::Key(KeyEvent::new(KeyEventKind::Release, KeyCode::Char('!'))),
+            ],
+        )))
+        .map(|c| c.to_string())
+        .collect::<Vec<_>>()
+        .await;
+        let expected = vec![" ••• \n", " •••• \n"];
+        assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn test_masked_offset() {
+        let value = "一二\nab";
+        let masked = mask_text(value, '•');
+        assert_eq!(masked, "••\n••");
+        assert_eq!(masked_offset(value, 0, '•'), 0);
+        assert_eq!(masked_offset(value, 3, '•'), 3);
+        assert_eq!(masked_offset(value, 7, '•'), 7);
+        assert_eq!(masked_offset(value, 8, '•'), 10);
+        assert_eq!(masked_offset(value, value.len(), '•'), masked.len());
+        assert_eq!(masked_offset(value, 3, '*'), 1);
+        assert_eq!(masked_offset(value, value.len(), '*'), 5);
     }
 
     #[apply(test!)]
