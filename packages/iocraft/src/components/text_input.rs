@@ -122,6 +122,10 @@ pub struct TextInputProps {
     /// The value and cursor offsets are unaffected.
     pub mask: Option<char>,
 
+    /// If true, bracketed pastes are not inserted: the owner handles
+    /// `TerminalEvent::BracketedPaste` itself (e.g. as an attachment or placeholder).
+    pub ignore_paste: bool,
+
     /// An optional handle which can be used for imperative control of the input.
     pub handle: Option<Ref<TextInputHandle>>,
 }
@@ -388,6 +392,7 @@ impl Component for TextBufferView {
 pub fn TextInput(mut hooks: Hooks, props: &mut TextInputProps) -> impl Into<AnyElement<'static>> {
     let multiline = props.multiline;
     let newline_modifiers = props.newline_modifiers;
+    let ignore_paste = props.ignore_paste;
     let auto_grow = props.auto_grow && multiline;
     let has_focus = props.has_focus;
     let wrap = if multiline {
@@ -618,7 +623,7 @@ pub fn TextInput(mut hooks: Hooks, props: &mut TextInputProps) -> impl Into<AnyE
                         vertical_movement_col_preference.set(None);
                     }
                 }
-                TerminalEvent::BracketedPaste(data) if !data.is_empty() => {
+                TerminalEvent::BracketedPaste(data) if !ignore_paste && !data.is_empty() => {
                     let data = if multiline {
                         data
                     } else {
